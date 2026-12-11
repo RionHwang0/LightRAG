@@ -122,8 +122,12 @@ async def test_spellings_cut_to_one_key_still_share_it(parse):
             "남녀고용평등과 일·가정 양립 지원에 관한 법률",
         ),
         (['"삼성"전자', "삼성전자", "“삼성”전자"], "삼성전자"),
+        (
+            ["「개인정보 보호법」", "개인정보 보호법", "『개인정보 보호법』"],
+            "개인정보 보호법",
+        ),
     ],
-    ids=["quotes", "middle_dots", "hangul_quotes"],
+    ids=["quotes", "middle_dots", "hangul_quotes", "corner_brackets"],
 )
 async def test_a_name_within_the_cap_still_gets_the_final_passes(
     parse, spellings, name
@@ -159,8 +163,15 @@ _PREFIXES = [
         )
     ),
     *("苹" * n for n in range(167, 172)),
+    # An opening corner bracket whose closing one the cut keeps or drops.
+    *(
+        "「" + "A" * n
+        for n in range(
+            DEFAULT_ENTITY_NAME_MAX_LENGTH - 5, DEFAULT_ENTITY_NAME_MAX_LENGTH + 1
+        )
+    ),
 ]
-_TAIL_PIECES = ["A", "苹", " ", '"', "“", "ㆍ", "가"]
+_TAIL_PIECES = ["A", "苹", " ", '"', "“", "ㆍ", "가", "」"]
 
 
 def test_the_capped_key_only_merges_names():

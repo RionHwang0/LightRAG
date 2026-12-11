@@ -56,6 +56,20 @@ pytestmark = pytest.mark.offline
         ('Apple "사과"', "Apple 사과"),
         ('"사과" Apple', "사과 Apple"),
         ('"카카오" 뱅크', "카카오 뱅크"),
+        # A name in corner brackets, the Korean title marks of a law or a
+        # book and the Japanese quotation marks, is the name inside them.
+        ("「개인정보 보호법」", "개인정보 보호법"),
+        ("『토지』", "토지"),
+        ("「東京タワー」", "東京タワー"),
+        ('「"삼성"전자」', "삼성전자"),
+        ("「 삼성전자 」", "삼성전자"),
+        # Not one name in brackets, or nothing left inside them: kept.
+        (
+            "「개인정보 보호법」과 「신용정보법」",
+            "「개인정보 보호법」과 「신용정보법」",
+        ),
+        ("「개인정보 보호법』", "「개인정보 보호법』"),
+        ("「12」", "「12」"),
     ],
 )
 def test_a_quoted_spelling_lands_on_the_unquoted_name(spelling, expected):
@@ -159,6 +173,10 @@ _WHITESPACE_PIECES = ["A", "1", "苹", " ", "\t", "\u00a0", "\u202f", "\u3000", 
 # Hangul next to every quote the Hangul rule removes and every one it leaves.
 _HANGUL_PIECES = ["A", "가", "苹", " ", "ㆍ", *"\"'“”"]
 
+# Corner brackets around and inside a name, next to the quotes and digits the
+# rules before them remove or filter.
+_CORNER_BRACKET_PIECES = ["A", "가", "1", " ", '"', "“", *"「」『』"]
+
 
 def _generated_names(pieces):
     for length in range(1, 5):
@@ -168,8 +186,8 @@ def _generated_names(pieces):
 
 @pytest.mark.parametrize(
     "pieces",
-    [_PIECES, _WHITESPACE_PIECES, _HANGUL_PIECES],
-    ids=["quotes", "whitespace", "hangul"],
+    [_PIECES, _WHITESPACE_PIECES, _HANGUL_PIECES, _CORNER_BRACKET_PIECES],
+    ids=["quotes", "whitespace", "hangul", "corner_brackets"],
 )
 def test_the_second_pass_only_merges_names(pieces):
     new_name_by_old_name: dict[str, str] = {}

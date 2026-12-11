@@ -6881,6 +6881,38 @@ def remove_quotes_next_to_hangul(text: str) -> str:
     return re.sub(r"(?<=[\uac00-\ud7a3])['\"]+", "", text)
 
 
+# Corner bracket pairs: Korean writes the title of a law or a book in them,
+# Japanese quotes in them.
+_CORNER_BRACKET_PAIRS = (("「", "」"), ("『", "』"))
+
+
+def name_inside_corner_brackets(text: str) -> str | None:
+    """Return the text inside a pair of corner brackets around ``text``.
+
+    Korean writes the title of a law or a book in corner brackets
+    (``「개인정보 보호법」``, ``『토지』``) and Japanese quotes a name in them
+    (``「東京タワー」``). An LLM copies the brackets in some chunks and leaves
+    them out in others, which gave one entity two names. The outer quote rule
+    of :func:`normalize_extracted_info` removes Chinese book title marks
+    (``《》``) but not these.
+
+    Returns ``None`` unless ``text`` starts with ``「`` and ends with ``」``,
+    or starts with ``『`` and ends with ``』``, and the text between them holds
+    neither bracket of that pair (``「A」와 「B」`` is two titles, not one).
+
+    :func:`normalize_extracted_info` normalizes the inside again in place of
+    its final value, so the result is still a function of the previous result
+    and can only merge names. A caller that cuts a name to a length limit does
+    the same on the cut name, after :func:`remove_quotes_next_to_hangul`.
+    """
+    for opening, closing in _CORNER_BRACKET_PAIRS:
+        if len(text) > 2 and text.startswith(opening) and text.endswith(closing):
+            inner = text[1:-1]
+            if opening not in inner and closing not in inner:
+                return inner
+    return None
+
+
 def sanitize_and_normalize_extracted_text(
     input_text: str,
     remove_inner_quotes=False,
@@ -6930,7 +6962,8 @@ def normalize_entity_name(input_text: str, *, final_space_pass: bool = True) -> 
     A caller that caps the identifier's length must pass
     ``final_space_pass=False`` and run :func:`remove_spaces_next_to_chinese`,
     then :func:`replace_araea_with_middle_dot` and
-    :func:`remove_quotes_next_to_hangul`, on the capped result, as the
+    :func:`remove_quotes_next_to_hangul`, on the capped result, and normalize
+    the name :func:`name_inside_corner_brackets` finds in it again, as the
     extraction parsers in ``lightrag.operate`` do (see
     :func:`normalize_extracted_info`).
     """
@@ -6981,6 +7014,10 @@ def normalize_extracted_info(
         - Then, in a single-line value: remove the English quotation marks
           next to a Hangul syllable (``"삼성"전자`` gives ``삼성전자``); see
           :func:`remove_quotes_next_to_hangul`
+        - Finally, in a single-line value in a pair of corner brackets: the
+          result is the normalized name inside them, when that is not empty
+          (``「개인정보 보호법」`` gives ``개인정보 보호법``); see
+          :func:`name_inside_corner_brackets`
 
     Args:
         name: Entity name to normalize
@@ -6990,15 +7027,16 @@ def normalize_extracted_info(
             contains no corresponding quote characters.
         multiline: whether the value is free text whose line breaks are
             kept (descriptions) or a single-line value (the default).
-        final_space_pass: ``False`` leaves out the last three rules above (the
-            second run of the space rules, the interpunct rule and the Hangul
-            quote rule). A caller that cuts the value to a length limit passes
-            ``False`` and runs :func:`remove_spaces_next_to_chinese`, then
+        final_space_pass: ``False`` leaves out the last four rules above (the
+            second run of the space rules, the interpunct rule, the Hangul
+            quote rule and the corner bracket rule). A caller that cuts the
+            value to a length limit passes ``False`` and runs
+            :func:`remove_spaces_next_to_chinese`, then
             :func:`replace_araea_with_middle_dot`, then
-            :func:`remove_quotes_next_to_hangul`, on the cut value: each can
-            make a value shorter (the interpunct rule in bytes), so running
-            them before the cut lets two spellings that used to be cut to the
-            same key be cut to different ones.
+            :func:`remove_quotes_next_to_hangul`, then the corner bracket rule,
+            on the cut value: each can make a value shorter (the interpunct
+            rule in bytes), so running them before the cut lets two spellings
+            that used to be cut to the same key be cut to different ones.
 
     Returns:
         Normalized entity name
@@ -7157,6 +7195,13 @@ def normalize_extracted_info(
         name = replace_araea_with_middle_dot(name)
         # Same reasoning: it only merges, and it shortens a name.
         name = remove_quotes_next_to_hangul(name)
+        # A name in corner brackets is the name inside them. The inside is
+        # normalized again, so the result is still a function of the previous
+        # result and is a name this function leaves unchanged ("「 A」" gives
+        # "A", as " A" does). An inside the filters drop keeps its brackets.
+        inner = name_inside_corner_brackets(name)
+        if inner is not None:
+            return normalize_extracted_info(inner, remove_inner_quotes=True) or name
 
     return name
 
